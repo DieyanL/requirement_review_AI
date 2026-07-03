@@ -31,3 +31,7 @@ Thumbs.db
 # Uploads
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# Docker volumes
+mysql_data/
+upload_data/

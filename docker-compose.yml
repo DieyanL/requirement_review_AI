@@ -1,0 +1,86 @@
+# ============================================================
+# 需求分析课程作业提交及在线评改系统 - Docker Compose 编排
+# 包含: MySQL + Flask后端 + Vue前端(Nginx) 三容器
+# ============================================================
+
+services:
+  # ==================== MySQL 数据库 ====================
+  mysql:
+    image: mysql:8.0
+    container_name: bishe-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-bishe2024root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-bishe_system}
+      MYSQL_USER: ${MYSQL_USER:-bishe_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-bishe2024pass}
+      TZ: Asia/Shanghai
+    ports:
+      - "3307:3306"                          # 映射到3307避免与本地MySQL冲突
+    volumes:
+      - mysql_data:/var/lib/mysql            # 数据持久化
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql  # 自动初始化表结构
+      - ./docker/mysql/my.cnf:/etc/mysql/conf.d/my.cnf          # 自定义配置
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-bishe2024root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - bishe-network
+
+  # ==================== Flask 后端 ====================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../docker/backend.Dockerfile
+    container_name: bishe-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      FLASK_ENV: ${FLASK_ENV:-production}
+      SECRET_KEY: ${SECRET_KEY:-bishe-system-secret-key-2024}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-bishe-jwt-secret-key-2024}
+      DB_USER: ${MYSQL_USER:-bishe_user}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-bishe2024pass}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_DATABASE:-bishe_system}
+      TZ: Asia/Shanghai
+    ports:
+      - "8080:5000"                          # 映射到8080端口
+    volumes:
+      - upload_data:/app/uploads              # 上传文件持久化
+    networks:
+      - bishe-network
+
+  # ==================== Vue 前端 (Nginx) ====================
+  frontend:
+    build:
+      context: .
+      dockerfile: ./docker/frontend.Dockerfile
+    container_name: bishe-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"                              # 前端直接映射到80端口
+    networks:
+      - bishe-network
+
+volumes:
+  mysql_data:
+    driver: local
+  upload_data:
+    driver: local
+
+networks:
+  bishe-network:
+    driver: bridge
